@@ -1,0 +1,22 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>StageXL · Render Queue</title>
+<style>
+*{box-sizing:border-box}body{margin:0;padding:clamp(19px,4vw,56px);background:#091321;color:#f0f5ff;font:17px/1.5 system-ui,sans-serif}main{max-width:1100px;margin:auto}.eyebrow{font-weight:750;color:#8dffe7;font-size:.8em;letter-spacing:.13em}h1{font-size:clamp(2rem,4vw,3.4rem);line-height:1.05;margin:.25em 0}p{color:#b7c6db;margin:.65rem 0 1.25rem}section{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:18px;margin-top:24px}article{background:#101e30;border:1px solid #344861;padding:14px;border-radius:12px}h2{margin:0;font-size:18px}small{display:block;color:#b7c6db;margin-bottom:6px}canvas{width:100%;aspect-ratio:462/258;display:block}button{border:0;border-radius:7px;background:#8dffe7;color:#081722;font:inherit;font-weight:700;padding:7px 13px;cursor:pointer}.controls{display:flex;flex-wrap:wrap;align-items:center;gap:12px}input{accent-color:#8dffe7;max-width:42vw}output{min-width:5ch}.backend{color:#b7c6db;font-size:.85em}a{color:#b9d8ff}@media(max-width:650px){section{gap:7px}article{padding:7px}h2{font-size:14px}small{font-size:11px}}
+</style>
+</head>
+<body><main>
+<div class="eyebrow">STAGEXL · LIVE RENDER QUEUE TEST</div>
+<h1>Same motion. Different overlap.</h1>
+<p>The pink payline covers the star on the left. On the right the star is drawn later, but it still moves with the same strip and clips at the same window edge.</p>
+<div class="controls"><label for="offset">Reel offset</label><input id="offset" type="range" min="-94" max="94" value="0"><output id="position" for="offset">0 px</output><button id="animate">Animate</button></div>
+<section>
+<article><h2>Before · tree order</h2><small>Symbols → payline → frame</small><canvas id="before" width="462" height="258" aria-label="Payline covers the winning star"></canvas></article>
+<article><h2>After · queue order</h2><small>Other symbols → payline → star → frame</small><canvas id="after" width="462" height="258" aria-label="Winning star covers the payline and stays clipped"></canvas></article>
+</section>
+<p class="backend"><span id="backend">Starting StageXL…</span> · <a href="?webgl">Try WebGL2</a> · <a href="?">Canvas2D</a>. To see the clip, drag the offset near −85 or +85.</p>
+<script defer src="index.dart.js"></script>
+</main></body></html>

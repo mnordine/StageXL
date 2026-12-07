@@ -401,6 +401,59 @@ class Stage extends DisplayObjectContainer {
 
   //----------------------------------------------------------------------------
 
+  Set<RenderLayer>? _renderLayers;
+  var _renderLayerPlanDirty = false;
+  var _renderLayerFrame = 0;
+
+  void _invalidateRenderLayerPlan() {
+    if (_renderLayers != null) _renderLayerPlanDirty = true;
+  }
+
+  void _registerRenderLayer(RenderLayer layer) {
+    (_renderLayers ??= LinkedHashSet<RenderLayer>.identity()).add(layer);
+    _renderLayerPlanDirty = true;
+    invalidate();
+  }
+
+  void _unregisterRenderLayer(RenderLayer layer) {
+    final layers = _renderLayers;
+    if (layers == null || !layers.remove(layer)) return;
+
+    layer._clearPlan();
+    if (layers.isEmpty) {
+      _renderLayers = null;
+      _renderLayerPlanDirty = false;
+    } else {
+      _renderLayerPlanDirty = true;
+    }
+    invalidate();
+  }
+
+  void _renderWithLayers() {
+    final layers = _renderLayers!;
+    if (_renderLayerPlanDirty) {
+      final plan = _RenderLayerPlan(this);
+      for (final layer in layers) {
+        layer._buildPlan(plan);
+      }
+      _renderLayerPlanDirty = false;
+    }
+
+    final frame = ++_renderLayerFrame;
+    try {
+      for (final layer in layers) {
+        layer._prepareFrame(_renderState, frame);
+      }
+      _renderState.renderObject(this);
+      _renderState.flush();
+    } finally {
+      RenderLayer._frameDraws.remove(_renderState);
+      for (final layer in layers) {
+        layer._finishFrame();
+      }
+    }
+  }
+
   /// This method is called by the [RenderLoop] where this Stage is added to.
   /// If this Stage is not added to a [RenderLoop] you could call this method
   /// on your own and therefore get full control of the rendering of this Stage.
@@ -422,16 +475,21 @@ class Stage extends DisplayObjectContainer {
 
       _updateCanvasSize();
       _renderEvent.dispatch();
+      // Keep invalidations requested during drawing for the next frame.
+      _invalid = false;
       _renderContext.reset();
       _renderContext.renderStatistics.reset();
       _renderContext.clear(backgroundColor);
       _renderState.reset(_stageTransformation);
       _renderState.currentTime = currentTime;
       _renderState.deltaTime = deltaTime;
-      _renderState.renderObject(this);
-      _renderState.flush();
+      if (_renderLayers == null) {
+        _renderState.renderObject(this);
+        _renderState.flush();
+      } else {
+        _renderWithLayers();
+      }
       _renderAfterContextRestore = false;
-      _invalid = false;
 
       final stats = _renderContext.renderStatistics;
       final frameTime = stopwatch.elapsedMilliseconds;
