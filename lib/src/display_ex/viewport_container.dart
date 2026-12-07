@@ -5,6 +5,9 @@ class ViewportContainer extends DisplayObjectContainer {
   Rectangle<num>? _viewportRectangle;
   final _viewportMatrix = Matrix.fromIdentity();
 
+  /// Whether this container clips and scrolls its children through a viewport.
+  bool get hasViewport => _viewportRectangle != null;
+
   Rectangle<num>? get viewport => _viewportRectangle?.clone();
 
   set viewport(Rectangle<num>? value) {

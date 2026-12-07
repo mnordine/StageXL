@@ -71,6 +71,23 @@ abstract class DisplayObject extends EventDispatcher
   /// object container by calling [DisplayObjectContainer.getChildByName].
   var name = '';
 
+  /// The order of this object relative to other objects in a [RenderLayer].
+  ///
+  /// Higher values render later. Set [RenderLayer.sortableChildren] to true
+  /// for automatic sorting, or call [RenderLayer.sortRenderLayerChildren].
+  int get zIndex => _zIndex;
+
+  set zIndex(int value) {
+    if (value == _zIndex) return;
+
+    _zIndex = value;
+    if (_renderLayer case final layer? when layer.sortableChildren) {
+      layer._registeredStage?.invalidate();
+    }
+  }
+
+  var _zIndex = 0;
+  RenderLayer? _renderLayer;
   DisplayObjectParent? _parent;
 
   final _transformationMatrix = Matrix.fromIdentity();
@@ -387,6 +404,16 @@ abstract class DisplayObject extends EventDispatcher
 
   DisplayObjectParent? get parent => _parent;
 
+  /// The render layer that controls this object's draw order, if any.
+  ///
+  /// Assigning a render layer does not change [parent] or the object's
+  /// transformation hierarchy. Use [RenderLayer.attach] and
+  /// [RenderLayer.detach] to change this value.
+  RenderLayer? get renderLayer => _renderLayer;
+
+  @Deprecated('Use renderLayer instead.')
+  RenderLayer? get parentRenderLayer => renderLayer;
+
   //----------------------------------------------------------------------------
 
   /// The position of the mouse relative to the local coordinate system of
@@ -702,10 +729,17 @@ abstract class DisplayObject extends EventDispatcher
     parent.addChild(this);
   }
 
+  /// Attaches this object to [layer] for drawing without changing its parent.
+  void addToRenderLayer(RenderLayer layer) => layer.attach(this);
+
   /// Removes this display object from its parent.
 
   void removeFromParent() {
     parent?.removeChild(this);
+  }
+
+  void _detachFromRenderLayersRecursively() {
+    _renderLayer?._detachChild(this);
   }
 
   //----------------------------------------------------------------------------

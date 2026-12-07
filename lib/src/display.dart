@@ -24,6 +24,7 @@ import 'dart:math' as math show Point;
 import 'dart:typed_data';
 
 import 'animation.dart';
+import 'display_ex.dart' show ViewportContainer;
 import 'drawing.dart';
 import 'engine.dart';
 import 'events.dart';
@@ -55,6 +56,7 @@ part 'display/display_object_parent.dart';
 part 'display/interactive_object.dart';
 part 'display/mask.dart';
 part 'display/render_loop.dart';
+part 'display/render_layer.dart';
 part 'display/shape.dart';
 part 'display/simple_button.dart';
 part 'display/sprite.dart';

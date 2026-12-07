@@ -177,6 +177,28 @@ class RenderState {
     if (maskBefore) renderContext.endRenderMask(this, mask);
   }
 
+  /// Renders [object] at its draw-order proxy while retaining its logical
+  /// transformation, alpha, and blend-mode ancestry.
+  ///
+  /// This is used by render layers. Effects on [ancestors] are intentionally
+  /// not replayed because they belong to the ancestor's original render
+  /// position.
+  void renderObjectWithAncestors(
+      RenderObject object, Iterable<RenderObject> ancestors) {
+    final replay = RenderState(
+      renderContext,
+      _firstContextState.matrix,
+      _firstContextState.alpha,
+      _firstContextState.blendMode,
+    )
+      ..currentTime = currentTime
+      ..deltaTime = deltaTime;
+    for (final ancestor in ancestors) {
+      replay.push(ancestor.transformationMatrix, ancestor.alpha, ancestor.blendMode);
+    }
+    replay.renderObject(object);
+  }
+
   //---------------------------------------------------------------------------
 
   void push(Matrix matrix, num alpha, [BlendMode? blendMode]) {
