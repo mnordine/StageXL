@@ -726,6 +726,10 @@ class Stage extends DisplayObjectContainer {
 
   //----------------------------------------------------------------------------
 
+  /// Whether the active Pointer Events press has moved beyond the tap
+  /// tolerance. This stays true if the pointer returns to where it started.
+  bool get isPointerDragging => _pointerPress?.dragged ?? false;
+
   /// Releases any active pointer press without clicking its target.
   ///
   /// Call this before moving or replacing interactive content during a press.
