@@ -16,6 +16,7 @@ library;
 import 'dart:async';
 import 'dart:collection';
 import 'dart:js_interop';
+import 'dart:js_interop_unsafe';
 import 'shared/power_prefs.dart';
 import 'package:web/web.dart' as html;
 import 'package:web/web.dart' show HTMLCanvasElement, HTMLImageElement, HTMLVideoElement, ImageBitmap;
@@ -64,6 +65,7 @@ part 'display/sprite_3d.dart';
 part 'display/stage.dart';
 part 'display/stage_console.dart';
 part 'display/stage_options.dart';
+part 'display/stage_pointer_input.dart';
 part 'display/stage_tools.dart';
 
 final _identityMatrix = Matrix.fromIdentity();
