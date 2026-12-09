@@ -75,6 +75,58 @@ void main() {
     expect(events, [(MouseEvent.MOUSE_DOWN, first), (MouseEvent.MOUSE_UP, first), (MouseEvent.CLICK, first)]);
   });
 
+  test('mouse and pen movement emit hover events without touch hover', () {
+    final hovered = <Object?>[];
+    stage.onMouseOver.listen((event) => hovered.add(event.target));
+
+    pointer('pointermove', 20, pointerType: 'mouse', button: -1);
+    pointer('pointermove', 120, pointerType: 'pen', button: -1);
+    pointer('pointerdown', 20, buttons: 1);
+    pointer('pointermove', 30, button: -1, buttons: 1);
+    pointer('pointerup', 30);
+
+    expect(hovered, [first, second]);
+  });
+
+  test('tap activation is synchronous on release and allows small finger movement', () {
+    final clicks = <Object?>[];
+    stage.onMouseClick.listen((event) => clicks.add(event.target));
+
+    pointer('pointerdown', 20, buttons: 1);
+    pointer('pointermove', 27, button: -1, buttons: 1);
+    expect(clicks, isEmpty);
+    pointer('pointerup', 27);
+    expect(clicks, [first]);
+  });
+
+  test('a touch click can set focus without the stage taking it back', () {
+    final previouslyFocused = web.HTMLButtonElement();
+    final nextFocus = web.HTMLButtonElement();
+    web.document.body!..appendChild(previouslyFocused)..appendChild(nextFocus);
+    addTearDown(() {
+      previouslyFocused.remove();
+      nextFocus.remove();
+    });
+    previouslyFocused.focus();
+    first.onMouseClick.listen((_) {
+      expect(web.document.activeElement, previouslyFocused);
+      nextFocus.focus();
+    });
+
+    pointer('pointerdown', 20, buttons: 1);
+    pointer('pointerup', 20);
+
+    expect(web.document.activeElement, nextFocus);
+  });
+
+  test('a captured release outside the canvas cannot click an oversized target', () {
+    first.graphics..rect(-20, 0, 20, 80)..fillColor(Color.Black);
+    pointer('pointerdown', 1, buttons: 1);
+    pointer('pointerup', -1);
+
+    expect(events, [(MouseEvent.MOUSE_DOWN, first), (MouseEvent.MOUSE_UP, first)]);
+  });
+
   test('dragging away and back releases the pressed object without clicking it', () {
     pointer('pointerdown', 20, buttons: 1);
     pointer('pointermove', 120, button: -1, buttons: 1);

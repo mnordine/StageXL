@@ -96,6 +96,7 @@ class Stage extends DisplayObjectContainer {
   final Map<int, _TouchPoint> _touchPoints = {};
   final List<_MouseButton> _mouseButtons = _MouseButton.createDefaults();
   _PointerPress? _pointerPress;
+  html.DOMRect? _pointerCanvasBounds;
 
   //----------------------------------------------------------------------------
 
@@ -600,6 +601,7 @@ class Stage extends DisplayObjectContainer {
     final sourceHeight = _sourceHeight;
 
     final clientRectangle = _canvas.getBoundingClientRect();
+    if (_inputEventMode == .Pointer) _pointerCanvasBounds = clientRectangle;
     clientLeft = _canvas.clientLeft + clientRectangle.left.round();
     clientTop = _canvas.clientTop + clientRectangle.top.round();
     clientWidth = _canvas.clientWidth;
@@ -754,10 +756,9 @@ class Stage extends DisplayObjectContainer {
     bool cancelled = false,
     bool trackHover = true,
   }) {
-    final time = DateTime.now().millisecondsSinceEpoch;
-
     InteractiveObject? target;
-    final clientPoint = _inputEventMode == .Pointer ? _pointerClientPoint(event) : Point(event.clientX, event.clientY);
+    final clientPoint = press?.position ??
+        (_inputEventMode == .Pointer ? _pointerClientPoint(event) : Point(event.clientX, event.clientY));
     final stagePoint = _clientTransformation.transformPoint(clientPoint);
     final localPoint = Point<num>(0.0, 0.0);
 
@@ -877,7 +878,7 @@ class Stage extends DisplayObjectContainer {
       _mouseTarget = newTarget;
     }
 
-    _updateMouseCursor();
+    if (trackHover) _updateMouseCursor();
 
     //-----------------------------------------------------------------
     // MOUSE_DOWN, MOUSE_MOVE, MOUSE_UP, CLICK, DOUBLE_CLICK
@@ -887,6 +888,7 @@ class Stage extends DisplayObjectContainer {
     var isDoubleClick = false;
 
     if (type == 'mousedown') {
+      final time = DateTime.now().millisecondsSinceEpoch;
       if (press?.lastEvent.pointerType != 'touch') _canvas.focus();
       mouseEventType = mouseButton.mouseDownEventType;
 
@@ -915,7 +917,7 @@ class Stage extends DisplayObjectContainer {
       }
       isDoubleClick = isClick &&
           mouseButton.clickCount.isEven &&
-          (time < mouseButton.clickTime + 500);
+          (DateTime.now().millisecondsSinceEpoch < mouseButton.clickTime + 500);
     }
 
     if (type == 'mousemove') {
@@ -946,7 +948,8 @@ class Stage extends DisplayObjectContainer {
           mouseButton.clickCount));
 
       if (isClick && (press == null || identical(_pointerPress, press) && target.stage == this)) {
-        if (press?.lastEvent.pointerType == 'touch') _canvas.focus();
+        final focusDocument = press?.lastEvent.pointerType == 'touch' ? _canvas.ownerDocument : null;
+        final previousFocus = focusDocument?.activeElement;
         mouseEventType = isDoubleClick && target.doubleClickEnabled
             ? mouseButton.mouseDoubleClickEventType
             : mouseButton.mouseClickEventType;
@@ -965,6 +968,11 @@ class Stage extends DisplayObjectContainer {
             0.0,
             mouseButton.buttonDown,
             0));
+        // Let the action run immediately and preserve any focus it set.
+        if (focusDocument != null && previousFocus != _canvas &&
+            focusDocument.activeElement == previousFocus && identical(_pointerPress, press)) {
+          _canvas.focus(html.FocusOptions(preventScroll: true));
+        }
       }
     }
   }
