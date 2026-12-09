@@ -99,6 +99,26 @@ void main() {
     expect(clicks, [first]);
   });
 
+  test('reports drag state before move dispatch and resets on release or cancel', () {
+    final states = <bool>[];
+    stage.onMouseMove.listen((_) => states.add(stage.isPointerDragging));
+
+    expect(stage.isPointerDragging, isFalse);
+    pointer('pointerdown', 20, buttons: 1);
+    pointer('pointermove', 28, button: -1, buttons: 1);
+    pointer('pointermove', 29, button: -1, buttons: 1);
+    pointer('pointermove', 20, button: -1, buttons: 1);
+    expect(states, [false, true, true]);
+    pointer('pointerup', 20);
+    expect(stage.isPointerDragging, isFalse);
+
+    pointer('pointerdown', 20, buttons: 1);
+    pointer('pointermove', 29, button: -1, buttons: 1);
+    expect(stage.isPointerDragging, isTrue);
+    pointer('pointercancel', 29);
+    expect(stage.isPointerDragging, isFalse);
+  });
+
   test('a touch click can set focus without the stage taking it back', () {
     final previouslyFocused = web.HTMLButtonElement();
     final nextFocus = web.HTMLButtonElement();
