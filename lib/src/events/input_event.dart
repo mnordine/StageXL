@@ -1,6 +1,13 @@
 part of '../events.dart';
 
-enum InputEventMode { MouseOnly, TouchOnly, MouseAndTouch }
+enum InputEventMode {
+  MouseOnly,
+  TouchOnly,
+  MouseAndTouch,
+
+  /// Dispatches StageXL mouse events from browser pointer events.
+  Pointer,
+}
 
 /// The [InputEvent] is a common base class for [MouseEvent] and [TouchEvent].
 ///

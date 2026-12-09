@@ -17,8 +17,12 @@ class StageOptions {
 
   /// The [InputEventMode] used for input events on the [Stage].
   ///
-  /// You can opt-in for touch events if you set the `TouchOnly` or
-  /// `TouchAndMouse` value. The second one is recommended because
+  /// Use [InputEventMode.Pointer] for mouse, pen, and touch through one
+  /// input path. Set the canvas CSS `touch-action` to match the browser
+  /// gestures your application wants to allow.
+  ///
+  /// You can opt in for legacy touch events if you set the `TouchOnly` or
+  /// `MouseAndTouch` value. The second one is recommended because
   /// you won't get any input events if you choose `TouchOnly` when
   /// there is no touch screen available.
 
