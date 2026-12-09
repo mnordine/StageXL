@@ -3,23 +3,27 @@ part of '../display.dart';
 class _PointerPress {
   _PointerPress(this.lastEvent)
       : id = lastEvent.pointerId,
-        start = _pointerClientPoint(lastEvent);
+        start = _pointerClientPoint(lastEvent) {
+    position = start;
+  }
 
-  static const _dragSlop = 8;
+  // Measure movement in CSS pixels so stage scaling and render resolution don't change the threshold.
+  static const _tapMovementTolerance = 8;
 
   final int id;
   final Point<num> start;
+  late Point<num> position;
   html.PointerEvent lastEvent;
   var dragged = false;
 
   void update(html.PointerEvent event) {
     lastEvent = event;
+    position = _pointerClientPoint(event);
     if (dragged) return;
 
-    final position = _pointerClientPoint(event);
     final dx = position.x - start.x;
     final dy = position.y - start.y;
-    dragged = dx * dx + dy * dy > _dragSlop * _dragSlop;
+    dragged = dx * dx + dy * dy > _tapMovementTolerance * _tapMovementTolerance;
   }
 }
 
@@ -71,7 +75,7 @@ extension on Stage {
         _dispatchPointerButton(event, isDown ? 'mousedown' : 'mouseup', press);
       }
     } else {
-      _dispatchMouseEvent(event, 'mousemove', 0, trackHover: event.pointerType != 'touch');
+      _dispatchMouseEvent(event, 'mousemove', 0, press: press, trackHover: event.pointerType != 'touch');
     }
   }
 
@@ -96,8 +100,8 @@ extension on Stage {
   }
 
   bool _containsClientPoint(Point<num> position) {
-    final bounds = _canvas.getBoundingClientRect();
-    return position.x >= bounds.left && position.x < bounds.right &&
+    final bounds = _pointerCanvasBounds;
+    return bounds != null && position.x >= bounds.left && position.x < bounds.right &&
         position.y >= bounds.top && position.y < bounds.bottom;
   }
 }
