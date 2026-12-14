@@ -15,6 +15,14 @@ class _PointerPress {
   late Point<num> position;
   html.PointerEvent lastEvent;
   var dragged = false;
+  final _interruptions = <StreamSubscription<html.Event>>[];
+
+  void dispose() {
+    for (final sub in _interruptions) {
+      unawaited(sub.cancel());
+    }
+    _interruptions.clear();
+  }
 
   void update(html.PointerEvent event) {
     lastEvent = event;
@@ -53,6 +61,20 @@ extension on Stage {
 
     final press = _pointerPress = _PointerPress(event);
     if (event.isTrusted) _canvas.setPointerCapture(press.id);
+    press._interruptions.addAll([
+      html.EventStreamProviders.blurEvent.forTarget(html.window).listen((_) => cancelPointerPress()),
+      const html.EventStreamProvider<html.Event>('visibilitychange').forTarget(html.document).listen((_) {
+        if (html.document.hidden) cancelPointerPress();
+      }),
+      html.EventStreamProviders.contextMenuEvent.forTarget(html.window).listen((_) => cancelPointerPress()),
+      _canvas.onContextMenu.listen((_) => cancelPointerPress()),
+      html.EventStreamProviders.selectionChangeEvent.forTarget(html.document).listen((_) {
+        if (html.document.getSelection()?.isCollapsed == false) cancelPointerPress();
+      }),
+      const html.EventStreamProvider<html.PointerEvent>('pointerup').forTarget(html.window).listen((up) {
+        if (identical(_pointerPress, press) && up.pointerId == press.id) _onPointerUp(up);
+      }),
+    ]);
     _dispatchPointerButton(event, 'mousedown', press);
   }
 
@@ -84,6 +106,7 @@ extension on Stage {
     if (press == null || event.pointerId != press.id) return;
 
     press.update(event);
+    press.dispose();
     _dispatchPointerButton(event, 'mouseup', press);
     if (identical(_pointerPress, press)) _pointerPress = null;
   }
