@@ -738,6 +738,7 @@ class Stage extends DisplayObjectContainer {
     if (press == null) return;
 
     _pointerPress = null;
+    press.dispose();
     if (_canvas.hasPointerCapture(press.id)) _canvas.releasePointerCapture(press.id);
     for (var button = 0; button < _mouseButtons.length; button++) {
       if (!_mouseButtons[button].buttonDown) continue;

@@ -196,4 +196,70 @@ void main() {
       (MouseEvent.MOUSE_UP, first), (MouseEvent.CLICK, first),
     ]);
   });
+
+  test('touch press cancels on window blur, visibilitychange, contextmenu, and selectionchange', () {
+    final other = web.HTMLButtonElement();
+    final text = web.HTMLSpanElement()..textContent = 'Text';
+    web.document.body!..appendChild(other)..appendChild(text);
+    final selection = web.document.getSelection()!;
+    final object = globalContext.getProperty<JSObject>('Object'.toJS);
+    final reflect = globalContext.getProperty<JSObject>('Reflect'.toJS);
+    addTearDown(() {
+      reflect.callMethod<JSBoolean>('deleteProperty'.toJS, web.document, 'hidden'.toJS);
+      selection.removeAllRanges();
+      other.remove();
+      text.remove();
+    });
+    other.focus();
+
+    pointer('pointerdown', 20, buttons: 1);
+    web.window.dispatchEvent(web.Event('blur'));
+    pointer('pointerdown', 120, id: 2, buttons: 1);
+    pointer('pointerup', 120, id: 2);
+
+    pointer('pointerdown', 20, id: 3, buttons: 1);
+    object.callMethod<JSObject>(
+        'defineProperty'.toJS, web.document, 'hidden'.toJS, {'configurable': true, 'value': true}.jsify());
+    web.document.dispatchEvent(web.Event('visibilitychange'));
+    reflect.callMethod<JSBoolean>('deleteProperty'.toJS, web.document, 'hidden'.toJS);
+
+    pointer('pointerdown', 20, id: 4, buttons: 1);
+    canvas.dispatchEvent(web.MouseEvent('contextmenu'));
+
+    pointer('pointerdown', 20, id: 5, buttons: 1);
+    selection.removeAllRanges();
+    web.document.dispatchEvent(web.Event('selectionchange'));
+    selection.selectAllChildren(text);
+    web.document.dispatchEvent(web.Event('selectionchange'));
+    pointer('pointerup', 20, id: 5);
+
+    expect(events, [
+      (MouseEvent.MOUSE_DOWN, first), (MouseEvent.MOUSE_UP, first),
+      (MouseEvent.MOUSE_DOWN, second), (MouseEvent.MOUSE_UP, second), (MouseEvent.CLICK, second),
+      (MouseEvent.MOUSE_DOWN, first), (MouseEvent.MOUSE_UP, first),
+      (MouseEvent.MOUSE_DOWN, first), (MouseEvent.MOUSE_UP, first),
+      (MouseEvent.MOUSE_DOWN, first), (MouseEvent.MOUSE_UP, first),
+    ]);
+  });
+
+  test('window pointerup fallback releases an uncaptured press outside the canvas', () {
+    final origin = canvas.getBoundingClientRect();
+    pointer('pointerdown', 20, buttons: 1);
+    web.window.dispatchEvent(web.PointerEvent('pointerup', web.PointerEventInit(
+      pointerId: 1,
+      pointerType: 'touch',
+      isPrimary: true,
+      clientX: origin.left.toInt() - 10,
+      clientY: origin.top.toInt() + 20,
+      bubbles: true,
+      cancelable: true,
+    )));
+    pointer('pointerdown', 120, id: 2, buttons: 1);
+    pointer('pointerup', 120, id: 2);
+
+    expect(events, [
+      (MouseEvent.MOUSE_DOWN, first), (MouseEvent.MOUSE_UP, first),
+      (MouseEvent.MOUSE_DOWN, second), (MouseEvent.MOUSE_UP, second), (MouseEvent.CLICK, second),
+    ]);
+  });
 }
