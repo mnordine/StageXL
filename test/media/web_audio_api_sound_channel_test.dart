@@ -33,6 +33,33 @@ void main() {
     expect(sound.length, closeTo(0.1, 0.0001));
   });
 
+  test('waveform peaks cover both channels and the final partial interval', () async {
+    final sound = await _loadWaveform(44100);
+    final source = _captureSource(() {
+      final channel = sound.play();
+      addTearDown(channel.stop);
+    });
+    final buffer = source.buffer!;
+    final peaks = sound.getWaveformPeaks(137)!;
+    expect(peaks, hasLength(137));
+    for (var bin = 0; bin < peaks.length; bin++) {
+      var expected = 0.0;
+      for (var c = 0; c < buffer.numberOfChannels; c++) {
+        final samples = buffer.getChannelData(c).toDart;
+        for (var i = bin * buffer.length ~/ 137; i < (bin + 1) * buffer.length ~/ 137; i++) {
+          if (samples[i].abs() > expected) expected = samples[i].abs();
+        }
+      }
+      expect(peaks[bin], expected);
+    }
+  });
+
+  test('silent audio supports more bins than samples and rejects invalid sizes', () async {
+    final sound = await _loadWebAudioSound();
+    expect(sound.getWaveformPeaks(16000), everyElement(0));
+    expect(() => sound.getWaveformPeaks(0), throwsRangeError);
+  });
+
   for (final sampleRate in [44100, 48000]) {
     test('loops a $sampleRate Hz WAV without buzzing', () async {
       final sound = await _loadWaveform(sampleRate);

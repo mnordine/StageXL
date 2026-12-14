@@ -155,6 +155,25 @@ class WebAudioApiSound extends Sound {
   num get length => _audioBuffer.duration;
 
   @override
+  List<double> getWaveformPeaks(int bins) {
+    RangeError.checkValueInInterval(bins, 1, 0x7fffffff, 'bins');
+    final peaks = List<double>.filled(bins, 0);
+    for (var channel = 0; channel < _audioBuffer.numberOfChannels; channel++) {
+      final samples = _audioBuffer.getChannelData(channel).toDart;
+      for (var bin = 0; bin < bins; bin++) {
+        final start = bin * samples.length ~/ bins;
+        final end = max(start + 1, (bin + 1) * samples.length ~/ bins);
+        var peak = peaks[bin];
+        for (var i = start; i < end; i++) {
+          peak = max(peak, samples[i].abs());
+        }
+        peaks[bin] = peak;
+      }
+    }
+    return peaks;
+  }
+
+  @override
   SoundChannel play([bool loop = false, SoundTransform? soundTransform]) =>
       WebAudioApiSoundChannel(this, 0, length, loop, soundTransform);
 
