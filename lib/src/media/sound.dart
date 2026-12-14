@@ -58,6 +58,14 @@ abstract class Sound {
 
   num get length;
 
+  /// Maximum absolute sample across all channels in each of [bins] equal
+  /// time intervals, or null when the engine has no decoded sample data.
+  /// The result belongs to the caller and is independent of playback volume.
+  List<double>? getWaveformPeaks(int bins) {
+    RangeError.checkValueInInterval(bins, 1, 0x7fffffff, 'bins');
+    return null;
+  }
+
   SoundChannel play([bool loop = false, SoundTransform? soundTransform]);
 
   SoundChannel playSegment(num startTime, num duration,
