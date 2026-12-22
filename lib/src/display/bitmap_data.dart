@@ -120,14 +120,21 @@ class BitmapData implements BitmapDrawable {
         imageBitmap.close();
         throw LoadCancelledError();
       }
-      return .fromImageBitmap(imageBitmap, pixelRatio);
+
+      final texture = RenderTexture.fromImageBitmap(imageBitmap,
+          sourceUrl: options.releaseImageSources && !options.readable ? targetUrl : null);
+      return .fromRenderTextureQuad(texture.quad.withPixelRatio(pixelRatio));
     }
 
     final loader = ImageLoader(targetUrl, options.corsEnabled);
     task.loader = loader;
     final image = await loader.done;
     if (task.cancelled) throw LoadCancelledError();
-    return .fromImageElement(image, pixelRatio);
+
+    final texture = RenderTexture.fromImageElement(image,
+        sourceUrl: options.releaseImageSources && !options.readable ? targetUrl : null,
+        corsEnabled: options.corsEnabled);
+    return .fromRenderTextureQuad(texture.quad.withPixelRatio(pixelRatio));
   }
 
   //----------------------------------------------------------------------------
