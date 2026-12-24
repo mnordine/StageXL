@@ -373,4 +373,70 @@ void main() {
       (MouseEvent.MOUSE_DOWN, second), (MouseEvent.MOUSE_UP, second), (MouseEvent.CLICK, second),
     ]);
   });
+
+  test('uncaptured pointer cancelled outside releases and permits a new primary pointer', () {
+    final origin = canvas.getBoundingClientRect();
+    pointer('pointerdown', 20, pointerType: 'mouse', buttons: 1);
+    pointer('pointerleave', -10, pointerType: 'mouse', button: -1, buttons: 1);
+    web.document.body!.dispatchEvent(web.PointerEvent('pointercancel', web.PointerEventInit(
+      pointerId: 1,
+      pointerType: 'mouse',
+      isPrimary: true,
+      clientX: origin.left.toInt() - 10,
+      clientY: origin.top.toInt() + 20,
+      bubbles: true,
+    )));
+    pointer('pointerdown', 120, id: 2, buttons: 1);
+    pointer('pointerup', 120, id: 2);
+    expect(events, [
+      (MouseEvent.MOUSE_DOWN, first), (MouseEvent.MOUSE_UP, first),
+      (MouseEvent.MOUSE_DOWN, second), (MouseEvent.MOUSE_UP, second), (MouseEvent.CLICK, second),
+    ]);
+  });
+
+  test('cancelling during a chord move must not issue a right press after cancellation', () {
+    final sequence = <String>[];
+    stage.onMouseMove.listen((_) {
+      sequence.add('move');
+      stage.cancelPointerPress();
+    });
+    stage.onMouseUp.listen((_) => sequence.add('up'));
+    stage.addEventListener<MouseEvent>(MouseEvent.RIGHT_MOUSE_DOWN, (_) => sequence.add('right down'));
+    stage.addEventListener<MouseEvent>(MouseEvent.RIGHT_MOUSE_UP, (_) => sequence.add('right up'));
+
+    pointer('pointerdown', 20, pointerType: 'mouse', buttons: 1);
+    pointer('pointermove', 40, pointerType: 'mouse', button: 2, buttons: 3);
+    pointer('pointermove', 40, pointerType: 'mouse', button: 2, buttons: 1);
+    pointer('pointerup', 40, pointerType: 'mouse');
+    expect(sequence, ['move', 'up']);
+  });
+
+  test('touch long press context menu cannot leave mouse hover on canvas', () {
+    final hover = <String>[];
+    stage.onMouseOver.listen((_) => hover.add('over'));
+    stage.onMouseOut.listen((_) => hover.add('out'));
+    final origin = canvas.getBoundingClientRect();
+    pointer('pointerdown', 20, buttons: 1);
+    canvas.dispatchEvent(web.PointerEvent('contextmenu', web.PointerEventInit(
+      pointerId: 1,
+      pointerType: 'touch',
+      isPrimary: true,
+      bubbles: true,
+      cancelable: true,
+      clientX: origin.left.toInt() + 20,
+      clientY: origin.top.toInt() + 20,
+    )));
+    pointer('pointerup', 20);
+    pointer('pointerleave', 20);
+    expect(hover, isEmpty);
+  });
+
+  test('uncaptured mouse leaves and receives window blur before release', () {
+    var leaves = 0;
+    stage.onMouseLeave.listen((_) => leaves++);
+    pointer('pointerdown', 20, pointerType: 'mouse', buttons: 1);
+    pointer('pointerleave', -10, pointerType: 'mouse', button: -1, buttons: 1);
+    web.window.dispatchEvent(web.Event('blur'));
+    expect(leaves, 1);
+  });
 }

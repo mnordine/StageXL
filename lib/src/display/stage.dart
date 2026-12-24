@@ -751,7 +751,10 @@ class Stage extends DisplayObjectContainer {
 
   void _onMouseEvent(html.MouseEvent event) {
     if (preventDefaultOnMouse) event.preventDefault();
-    _dispatchMouseEvent(event, event.type, event.button);
+    final touchMenu = _inputEventMode == .Pointer && event.type == 'contextmenu' &&
+        (event.isA<html.PointerEvent>() ? (event as html.PointerEvent).pointerType == 'touch'
+            : _pointerPress?.lastEvent.pointerType == 'touch');
+    _dispatchMouseEvent(event, event.type, event.button, trackHover: !touchMenu);
   }
 
   void _dispatchMouseEvent(
