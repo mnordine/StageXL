@@ -1,0 +1,7 @@
+override_platforms:
+  chrome:
+    settings:
+      # Request Chrome headless directly so package:test does not add --disable-gpu,
+      # and allow SwiftShader fallback on CI runners without a hardware GPU.
+      headless: false
+      arguments: --headless --enable-unsafe-swiftshader

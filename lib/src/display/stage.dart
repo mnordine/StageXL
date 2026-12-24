@@ -95,6 +95,8 @@ class Stage extends DisplayObjectContainer {
   final _drags = <_Drag>[];
   final Map<int, _TouchPoint> _touchPoints = {};
   final List<_MouseButton> _mouseButtons = _MouseButton.createDefaults();
+  _PointerPress? _pointerPress;
+  html.DOMRect? _pointerCanvasBounds;
 
   //----------------------------------------------------------------------------
 
@@ -193,6 +195,12 @@ class Stage extends DisplayObjectContainer {
       canvas.onMouseUp.listen(_onMouseEvent);
       canvas.onMouseMove.listen(_onMouseEvent);
       canvas.onMouseOut.listen(_onMouseEvent);
+    }
+
+    final listenToPointerEvents = _inputEventMode == .Pointer;
+    if (listenToPointerEvents) _listenToPointerEvents();
+
+    if (listenToMouseEvents || listenToPointerEvents) {
       canvas.onContextMenu.listen(_onMouseEvent);
       canvas.onMouseWheel.listen(_onMouseWheelEvent);
     }
@@ -593,6 +601,7 @@ class Stage extends DisplayObjectContainer {
     final sourceHeight = _sourceHeight;
 
     final clientRectangle = _canvas.getBoundingClientRect();
+    if (_inputEventMode == .Pointer) _pointerCanvasBounds = clientRectangle;
     clientLeft = _canvas.clientLeft + clientRectangle.left.round();
     clientTop = _canvas.clientTop + clientRectangle.top.round();
     clientWidth = _canvas.clientWidth;
@@ -717,24 +726,56 @@ class Stage extends DisplayObjectContainer {
 
   //----------------------------------------------------------------------------
 
+  /// Whether the active Pointer Events press has moved beyond the tap
+  /// tolerance. This stays true if the pointer returns to where it started.
+  bool get isPointerDragging => _pointerPress?.dragged ?? false;
+
+  /// Releases any active pointer press without clicking its target.
+  ///
+  /// Call this before moving or replacing interactive content during a press.
+  void cancelPointerPress() {
+    final press = _pointerPress;
+    if (press == null) return;
+
+    _pointerPress = null;
+    press.dispose();
+    _tryReleasePointerCapture(press.id);
+    for (var button = 0; button < _mouseButtons.length; button++) {
+      if (!_mouseButtons[button].buttonDown) continue;
+
+      _dispatchMouseEvent(press.lastEvent, 'mouseup', button, press: press, cancelled: true, trackHover: false);
+    }
+    _drags.removeWhere((drag) => drag.touchPointID == 0);
+    _dispatchPointerLeaveIfOutside(press.lastEvent, press.position);
+  }
+
   void _onMouseEvent(html.MouseEvent event) {
     if (preventDefaultOnMouse) event.preventDefault();
+    _dispatchMouseEvent(event, event.type, event.button);
+  }
 
-    final time = DateTime.now().millisecondsSinceEpoch;
-    final button = event.button;
-
+  void _dispatchMouseEvent(
+    html.MouseEvent event,
+    String type,
+    int button, {
+    _PointerPress? press,
+    bool cancelled = false,
+    bool trackHover = true,
+  }) {
     InteractiveObject? target;
-    final stagePoint = _clientTransformation.transformPoint(Point(event.clientX, event.clientY));
+    final clientPoint = press?.position ??
+        (_inputEventMode == .Pointer ? _pointerClientPoint(event) : Point(event.clientX, event.clientY));
+    final stagePoint = _clientTransformation.transformPoint(clientPoint);
     final localPoint = Point<num>(0.0, 0.0);
 
     if (button < 0 || button > 2) return;
-    if (event.type == 'mousemove' && _mousePosition == stagePoint) return;
+    if (type == 'mousemove' && _mousePosition == stagePoint) return;
 
     final mouseButton = _mouseButtons[button];
     _mousePosition = stagePoint;
-    _drags.forEach((d) => d.update(0, stagePoint));
+    if (!cancelled) _drags.forEach((d) => d.update(0, stagePoint));
 
-    if (event.type != 'mouseout') {
+    if (type != 'mouseout') {
       target = hitTestInput(stagePoint.x, stagePoint.y) as InteractiveObject;
     } else {
       dispatchEvent(Event(Event.MOUSE_LEAVE));
@@ -743,7 +784,7 @@ class Stage extends DisplayObjectContainer {
     //-----------------------------------------------------------------
     // MOUSE_OUT, ROLL_OUT, ROLL_OVER, MOUSE_OVER
 
-    if (_mouseTarget != target) {
+    if (trackHover && _mouseTarget != target) {
       final oldTarget = _mouseTarget;
       final newTarget = target;
       final oldTargetList = <DisplayObject>[];
@@ -843,7 +884,7 @@ class Stage extends DisplayObjectContainer {
       _mouseTarget = newTarget;
     }
 
-    _updateMouseCursor();
+    if (trackHover) _updateMouseCursor();
 
     //-----------------------------------------------------------------
     // MOUSE_DOWN, MOUSE_MOVE, MOUSE_UP, CLICK, DOUBLE_CLICK
@@ -852,8 +893,9 @@ class Stage extends DisplayObjectContainer {
     var isClick = false;
     var isDoubleClick = false;
 
-    if (event.type == 'mousedown') {
-      _canvas.focus();
+    if (type == 'mousedown') {
+      final time = DateTime.now().millisecondsSinceEpoch;
+      if (press?.lastEvent.pointerType != 'touch') _canvas.focus();
       mouseEventType = mouseButton.mouseDownEventType;
 
       if (target != mouseButton.target || time > mouseButton.clickTime + 500) {
@@ -866,20 +908,29 @@ class Stage extends DisplayObjectContainer {
       mouseButton.clickCount++;
     }
 
-    if (event.type == 'mouseup') {
+    if (type == 'mouseup') {
+      if (press != null && !mouseButton.buttonDown) return;
+
       mouseEventType = mouseButton.mouseUpEventType;
       mouseButton.buttonDown = false;
-      isClick = mouseButton.target == target;
+      final pressedTarget = mouseButton.target;
+      isClick = pressedTarget == target;
+      if (press != null) {
+        isClick = isClick && !cancelled && !press.dragged && _containsClientPoint(clientPoint);
+        // The original target needs the release to clear its pressed state, even after a drag.
+        target = pressedTarget != null && pressedTarget.stage == this ? pressedTarget : this;
+        if (!isClick) mouseButton.target = null;
+      }
       isDoubleClick = isClick &&
           mouseButton.clickCount.isEven &&
-          (time < mouseButton.clickTime + 500);
+          (DateTime.now().millisecondsSinceEpoch < mouseButton.clickTime + 500);
     }
 
-    if (event.type == 'mousemove') {
+    if (type == 'mousemove') {
       mouseEventType = MouseEvent.MOUSE_MOVE;
     }
 
-    if (event.type == 'contextmenu') {
+    if (type == 'contextmenu') {
       mouseEventType = MouseEvent.CONTEXT_MENU;
     }
 
@@ -902,7 +953,9 @@ class Stage extends DisplayObjectContainer {
           mouseButton.buttonDown,
           mouseButton.clickCount));
 
-      if (isClick) {
+      if (isClick && (press == null || identical(_pointerPress, press) && target.stage == this)) {
+        final focusDocument = press?.lastEvent.pointerType == 'touch' ? _canvas.ownerDocument : null;
+        final previousFocus = focusDocument?.activeElement;
         mouseEventType = isDoubleClick && target.doubleClickEnabled
             ? mouseButton.mouseDoubleClickEventType
             : mouseButton.mouseClickEventType;
@@ -921,6 +974,11 @@ class Stage extends DisplayObjectContainer {
             0.0,
             mouseButton.buttonDown,
             0));
+        // Let the action run immediately and preserve any focus it set.
+        if (focusDocument != null && previousFocus != _canvas &&
+            focusDocument.activeElement == previousFocus && identical(_pointerPress, press)) {
+          _canvas.focus(html.FocusOptions(preventScroll: true));
+        }
       }
     }
   }
