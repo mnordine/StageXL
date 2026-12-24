@@ -47,7 +47,16 @@ extension on Stage {
     listen('pointercancel', _onPointerCancel);
     listen('lostpointercapture', _onPointerCancel);
     listen('pointerleave', (event) {
-      if (event.isPrimary && event.pointerType != 'touch' && _pointerPress == null && _mouseTarget != null) {
+      if (!event.isPrimary || event.pointerType == 'touch') return;
+
+      final press = _pointerPress;
+      if (press != null) {
+        // Without capture this can be the last position seen before an interruption.
+        if (event.pointerId == press.id) press.update(event);
+        return;
+      }
+
+      if (_mouseTarget != null) {
         _dispatchMouseEvent(event, 'mouseout', 0);
       }
     });
@@ -72,6 +81,12 @@ extension on Stage {
       html.EventStreamProviders.selectionChangeEvent.forTarget(html.document).listen((_) {
         if (html.document.getSelection()?.isCollapsed == false) cancelPointerPress();
       }),
+      const html.EventStreamProvider<html.PointerEvent>('pointercancel').forTarget(html.window).listen((event) {
+        if (identical(_pointerPress, press) && event.pointerId == press.id) {
+          press.update(event);
+          cancelPointerPress();
+        }
+      }),
       const html.EventStreamProvider<html.PointerEvent>('pointerup').forTarget(html.window).listen((up) {
         if (identical(_pointerPress, press) && up.pointerId == press.id) _onPointerUp(up);
       }),
@@ -95,6 +110,7 @@ extension on Stage {
     if (button >= 0 && button < _mouseButtons.length) {
       if (press.position != previousPosition) {
         _dispatchMouseEvent(event, 'mousemove', 0, press: press, trackHover: event.pointerType != 'touch');
+        if (!identical(_pointerPress, press)) return;
       }
       const masks = [1, 4, 2];
       final isDown = event.buttons & masks[button] != 0;
