@@ -224,7 +224,7 @@ void main() {
     reflect.callMethod<JSBoolean>('deleteProperty'.toJS, web.document, 'hidden'.toJS);
 
     pointer('pointerdown', 20, id: 4, buttons: 1);
-    canvas.dispatchEvent(web.MouseEvent('contextmenu'));
+    canvas.dispatchEvent(web.MouseEvent('contextmenu', web.MouseEventInit(bubbles: true, cancelable: true)));
 
     pointer('pointerdown', 20, id: 5, buttons: 1);
     selection.removeAllRanges();
@@ -254,6 +254,117 @@ void main() {
       bubbles: true,
       cancelable: true,
     )));
+    pointer('pointerdown', 120, id: 2, buttons: 1);
+    pointer('pointerup', 120, id: 2);
+
+    expect(events, [
+      (MouseEvent.MOUSE_DOWN, first), (MouseEvent.MOUSE_UP, first),
+      (MouseEvent.MOUSE_DOWN, second), (MouseEvent.MOUSE_UP, second), (MouseEvent.CLICK, second),
+    ]);
+  });
+
+  test('mouse right-click completes when contextmenu is prevented and cancels when allowed', () {
+    final rightEvents = <(String, Object?)>[];
+    for (final type in [
+      MouseEvent.RIGHT_MOUSE_DOWN,
+      MouseEvent.CONTEXT_MENU,
+      MouseEvent.RIGHT_MOUSE_UP,
+      MouseEvent.RIGHT_CLICK,
+    ]) {
+      stage.addEventListener<MouseEvent>(type, (event) => rightEvents.add((type, event.target)));
+    }
+
+    final origin = canvas.getBoundingClientRect();
+    web.MouseEvent contextMenu() => web.MouseEvent('contextmenu', web.MouseEventInit(
+      bubbles: true,
+      cancelable: true,
+      clientX: origin.left.toInt() + 20,
+      clientY: origin.top.toInt() + 20,
+    ));
+
+    stage.preventDefaultOnMouse = true;
+    pointer('pointerdown', 20, pointerType: 'mouse', button: 2, buttons: 2);
+    canvas.dispatchEvent(contextMenu());
+    pointer('pointerup', 20, pointerType: 'mouse', button: 2);
+
+    expect(rightEvents, [
+      (MouseEvent.RIGHT_MOUSE_DOWN, first),
+      (MouseEvent.CONTEXT_MENU, first),
+      (MouseEvent.RIGHT_MOUSE_UP, first),
+      (MouseEvent.RIGHT_CLICK, first),
+    ]);
+
+    rightEvents.clear();
+    stage.preventDefaultOnMouse = false;
+    pointer('pointerdown', 20, id: 2, pointerType: 'mouse', button: 2, buttons: 2);
+    canvas.dispatchEvent(contextMenu());
+    pointer('pointerup', 20, id: 2, pointerType: 'mouse', button: 2);
+
+    expect(rightEvents, [
+      (MouseEvent.RIGHT_MOUSE_DOWN, first),
+      (MouseEvent.CONTEXT_MENU, first),
+      (MouseEvent.RIGHT_MOUSE_UP, first),
+    ]);
+  });
+
+  test('releasing or cancelling a mouse drag outside the canvas fires mouse leave once', () {
+    final leaves = <(String, Object?)>[];
+    stage.onMouseLeave.listen((event) => leaves.add((Event.MOUSE_LEAVE, event.target)));
+    stage.addEventListener<MouseEvent>(MouseEvent.MOUSE_OUT, (event) => leaves.add((MouseEvent.MOUSE_OUT, event.target)));
+
+    pointer('pointerdown', 20, pointerType: 'mouse', buttons: 1);
+    pointer('pointermove', -10, pointerType: 'mouse', button: -1, buttons: 1);
+    expect(leaves, [(MouseEvent.MOUSE_OUT, first)]);
+
+    pointer('pointerup', -10, pointerType: 'mouse');
+    pointer('pointerleave', -10, pointerType: 'mouse');
+    expect(leaves, [(MouseEvent.MOUSE_OUT, first), (Event.MOUSE_LEAVE, stage), (MouseEvent.MOUSE_OUT, stage)]);
+
+    leaves.clear();
+    pointer('pointerdown', 20, id: 2, pointerType: 'mouse', buttons: 1);
+    pointer('pointermove', -10, id: 2, pointerType: 'mouse', button: -1, buttons: 1);
+    expect(leaves, [(MouseEvent.MOUSE_OUT, first)]);
+
+    stage.cancelPointerPress();
+    pointer('pointerleave', -10, id: 2, pointerType: 'mouse');
+    expect(leaves, [(MouseEvent.MOUSE_OUT, first), (Event.MOUSE_LEAVE, stage), (MouseEvent.MOUSE_OUT, stage)]);
+  });
+
+  test('chorded move dispatches movement and pointerup releases any remaining held button', () {
+    final chordEvents = <(String, num)>[];
+    stage.addEventListener<MouseEvent>(MouseEvent.MOUSE_MOVE, (event) => chordEvents.add((event.type, event.stageX)));
+    stage.addEventListener<MouseEvent>(
+        MouseEvent.RIGHT_MOUSE_DOWN, (event) => chordEvents.add((event.type, event.stageX)));
+    stage.addEventListener<MouseEvent>(
+        MouseEvent.RIGHT_MOUSE_UP, (event) => chordEvents.add((event.type, event.stageX)));
+    stage.addEventListener<MouseEvent>(MouseEvent.RIGHT_CLICK, (event) => chordEvents.add((event.type, event.stageX)));
+
+    pointer('pointerdown', 20, pointerType: 'mouse', buttons: 1);
+    pointer('pointermove', 40, pointerType: 'mouse', button: 2, buttons: 3);
+    pointer('pointerup', 40, pointerType: 'mouse', buttons: 2);
+
+    expect(chordEvents, [
+      (MouseEvent.MOUSE_MOVE, 40),
+      (MouseEvent.RIGHT_MOUSE_DOWN, 40),
+      (MouseEvent.RIGHT_MOUSE_UP, 40),
+    ]);
+  });
+
+  test('pointer capture errors do not wedge subsequent pointer input', () {
+    final object = globalContext.getProperty<JSObject>('Object'.toJS);
+    final reflect = globalContext.getProperty<JSObject>('Reflect'.toJS);
+    addTearDown(() {
+      reflect.callMethod<JSBoolean>('deleteProperty'.toJS, canvas, 'hasPointerCapture'.toJS);
+      reflect.callMethod<JSBoolean>('deleteProperty'.toJS, canvas, 'releasePointerCapture'.toJS);
+    });
+    void failRelease(int _) => throw StateError('release failed');
+    object.callMethod<JSObject>('defineProperty'.toJS, canvas, 'hasPointerCapture'.toJS,
+        {'configurable': true, 'value': ((int _) => true).toJS}.jsify());
+    object.callMethod<JSObject>('defineProperty'.toJS, canvas, 'releasePointerCapture'.toJS,
+        {'configurable': true, 'value': failRelease.toJS}.jsify());
+
+    pointer('pointerdown', 20, buttons: 1);
+    stage.cancelPointerPress();
     pointer('pointerdown', 120, id: 2, buttons: 1);
     pointer('pointerup', 120, id: 2);
 

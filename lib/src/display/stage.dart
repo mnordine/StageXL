@@ -739,13 +739,14 @@ class Stage extends DisplayObjectContainer {
 
     _pointerPress = null;
     press.dispose();
-    if (_canvas.hasPointerCapture(press.id)) _canvas.releasePointerCapture(press.id);
+    _tryReleasePointerCapture(press.id);
     for (var button = 0; button < _mouseButtons.length; button++) {
       if (!_mouseButtons[button].buttonDown) continue;
 
       _dispatchMouseEvent(press.lastEvent, 'mouseup', button, press: press, cancelled: true, trackHover: false);
     }
     _drags.removeWhere((drag) => drag.touchPointID == 0);
+    _dispatchPointerLeaveIfOutside(press.lastEvent, press.position);
   }
 
   void _onMouseEvent(html.MouseEvent event) {

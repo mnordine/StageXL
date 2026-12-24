@@ -47,7 +47,7 @@ extension on Stage {
     listen('pointercancel', _onPointerCancel);
     listen('lostpointercapture', _onPointerCancel);
     listen('pointerleave', (event) {
-      if (event.isPrimary && event.pointerType != 'touch' && _pointerPress == null) {
+      if (event.isPrimary && event.pointerType != 'touch' && _pointerPress == null && _mouseTarget != null) {
         _dispatchMouseEvent(event, 'mouseout', 0);
       }
     });
@@ -60,14 +60,15 @@ extension on Stage {
     }
 
     final press = _pointerPress = _PointerPress(event);
-    if (event.isTrusted) _canvas.setPointerCapture(press.id);
+    if (event.isTrusted) _trySetPointerCapture(press.id);
     press._interruptions.addAll([
       html.EventStreamProviders.blurEvent.forTarget(html.window).listen((_) => cancelPointerPress()),
       const html.EventStreamProvider<html.Event>('visibilitychange').forTarget(html.document).listen((_) {
         if (html.document.hidden) cancelPointerPress();
       }),
-      html.EventStreamProviders.contextMenuEvent.forTarget(html.window).listen((_) => cancelPointerPress()),
-      _canvas.onContextMenu.listen((_) => cancelPointerPress()),
+      html.EventStreamProviders.contextMenuEvent.forTarget(html.window).listen((event) {
+        if (press.lastEvent.pointerType == 'touch' || !event.defaultPrevented) cancelPointerPress();
+      }),
       html.EventStreamProviders.selectionChangeEvent.forTarget(html.document).listen((_) {
         if (html.document.getSelection()?.isCollapsed == false) cancelPointerPress();
       }),
@@ -87,10 +88,14 @@ extension on Stage {
       return;
     }
 
+    final previousPosition = press.position;
     press.update(event);
     final button = event.button;
     // Pointer Events report mouse button changes during a chord as moves.
     if (button >= 0 && button < _mouseButtons.length) {
+      if (press.position != previousPosition) {
+        _dispatchMouseEvent(event, 'mousemove', 0, press: press, trackHover: event.pointerType != 'touch');
+      }
       const masks = [1, 4, 2];
       final isDown = event.buttons & masks[button] != 0;
       if (_mouseButtons[button].buttonDown != isDown) {
@@ -108,7 +113,13 @@ extension on Stage {
     press.update(event);
     press.dispose();
     _dispatchPointerButton(event, 'mouseup', press);
+    for (var button = 0; button < _mouseButtons.length; button++) {
+      if (!_mouseButtons[button].buttonDown) continue;
+
+      _dispatchMouseEvent(event, 'mouseup', button, press: press, cancelled: true, trackHover: false);
+    }
     if (identical(_pointerPress, press)) _pointerPress = null;
+    if (_pointerPress == null) _dispatchPointerLeaveIfOutside(event, press.position);
   }
 
   void _onPointerCancel(html.PointerEvent event) {
@@ -120,6 +131,24 @@ extension on Stage {
     final preventDefault = trackHover ? preventDefaultOnMouse : preventDefaultOnTouch;
     if (preventDefault && event.cancelable) event.preventDefault();
     _dispatchMouseEvent(event, type, event.button, press: press, trackHover: trackHover);
+  }
+
+  void _trySetPointerCapture(int pointerId) {
+    try {
+      _canvas.setPointerCapture(pointerId);
+    } catch (_) {}
+  }
+
+  void _tryReleasePointerCapture(int pointerId) {
+    try {
+      if (_canvas.hasPointerCapture(pointerId)) _canvas.releasePointerCapture(pointerId);
+    } catch (_) {}
+  }
+
+  void _dispatchPointerLeaveIfOutside(html.PointerEvent event, Point<num> position) {
+    if (event.pointerType != 'touch' && _mouseTarget != null && !_containsClientPoint(position)) {
+      _dispatchMouseEvent(event, 'mouseout', 0);
+    }
   }
 
   bool _containsClientPoint(Point<num> position) {
